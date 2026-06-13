@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Галактика Полина</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #010112; overflow: hidden;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            height: 100vh; width: 100vw;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none; -webkit-user-select: none;
+        }
+        canvas { display: block; position: fixed; top: 0; left: 0; }
+        #overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.75); display: none;
+            justify-content: center; align-items: center; z-index: 10;
+        }
+        #overlay.active { display: flex; }
+        #chapter-box {
+            background: #0a0a2e; border: 2px solid #ffd700; border-radius: 20px;
+            padding: 30px 25px; max-width: 90vw; max-height: 85vh;
+            overflow-y: auto; color: #ffe9c4; text-align: center;
+            animation: fadeIn 0.5s;
+        }
+        @keyframes fadeIn { from{opacity:0;transform:scale(0.9)} to{opacity:1;transform:scale(1)} }
+        #chapter-title { font-size: clamp(18px,4vw,26px); font-weight: bold; color: #ffd700; margin-bottom: 20px; }
+        #chapter-text { font-size: clamp(13px,2.5vw,16px); line-height: 1.8; white-space: pre-wrap; }
+        #cursor { color: #ffd700; animation: blink 0.7s infinite; }
+        @keyframes blink { 0%,50%{opacity:1} 51%,100%{opacity:0} }
+        #close-hint { text-align: center; color: #8a7baa; margin-top: 25px; font-size: 12px; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%,100%{opacity:0.5} 50%{opacity:1} }
+        #hud-top { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); color: #8a7baa; font-size: 13px; z-index: 5; pointer-events: none; }
+        #hud-bottom { position: fixed; bottom: 12px; right: 18px; color: #8a7baa; font-size: 12px; z-index: 5; pointer-events: none; }
+        #finale-message { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); text-align: center; z-index: 8; pointer-events: none; display: none; }
+        #finale-message.active { display: block; animation: finaleFadeIn 2s; }
+        @keyframes finaleFadeIn { from{opacity:0;transform:translate(-50%,-50%)scale(0.5)} to{opacity:1;transform:translate(-50%,-50%)scale(1)} }
+        #finale-message h2 { color: #ffd700; font-size: clamp(16px,4vw,24px); margin-bottom: 10px; text-shadow: 0 0 20px #ffd700; }
+        #finale-message p { color: #ff6b8a; font-size: clamp(14px,3vw,20px); }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <div id="hud-top">✦ Галактика Полина ✦</div>
+    <div id="hud-bottom">Глав прочитано: <span id="chapters-read">0</span>/7</div>
+    <div id="overlay" onclick="closeChapter()">
+        <div id="chapter-box" onclick="event.stopPropagation()">
+            <div id="chapter-title"></div>
+            <div id="chapter-text"></div>
+            <span id="cursor">▍</span>
+            <div id="close-hint">Нажми здесь, чтобы закрыть</div>
+        </div>
+    </div>
+    <div id="finale-message">
+        <h2>Ты прочитала всю нашу историю, Полина</h2>
+        <p>Это только начало ❤️</p>
+    </div>
+
+    <script>
+        // ╔══════════════════════════════════════════╗
+        // ║  НАСТРОЙКИ                               ║
+        // ╚══════════════════════════════════════════╝
+        const HER_NAME = "Полина";
+        const YOUR_NAME = "Санек";
+
+        // ╔══════════════════════════════════════════╗
+        // ║  ГЛАВЫ — ВСЕ ТВОИ ТЕКСТЫ                ║
+        // ╚══════════════════════════════════════════╝
+        const CHAPTERS = [
+            {
+                id:'ch1', title:'Глава I. Столкновение', icon:'✦',
+                x:0.15, y:0.25, locked:false,
+                text:`Я помню тот день до мельчайших деталей.\n\nТы шла навстречу — и весь мир замедлился.\nБуквально. Как в кино.\nЗвуки стихли. Краски стали ярче.\nА ты была центром всего.\n\nЯ не верил в судьбу до этого момента.\nНо когда наши взгляды встретились —\nчто-то щёлкнуло внутри.\nСловно две галактики, миллиарды лет\nлетевшие сквозь космическую пустоту,\nнаконец нашли друг друга.\n\nТы была в том самом невероятно красивая.\nВолосы чуть растрёпаны весенним ветром.\nУлыбка — неуверенная, но тёплая.\nКак первый луч солнца после долгой ночи.\n\nЯ запомнил каждую секунду.\nИ каждую секунду я влюблялся всё сильнее.`
+            },
+            {
+                id:'ch2', title:'Глава II. Притяжение', icon:'☄',
+                x:0.75, y:0.30, locked:false,
+                text:`Мы начали говорить —\nи не могли остановиться.\n\nЧасы превращались в минуты.\nМинуты — в мгновения.\nА мгновения растягивались в вечность.\n\nТвой голос стал моей любимой мелодией.\nТвой смех — лекарством от всех тревог.\nКаждый твой жест, каждая улыбка,\nкаждое случайное прикосновение —\nстановились для меня важнее воздуха.\n\nЯ ловил себя на мысли,\nчто хочу слушать тебя бесконечно.\nЧто готов отдать всё,\nлишь бы этот разговор никогда не заканчивался.\n\nТак началось моё падение.\nПадение в тебя.\nВ твою гравитацию.\nВ твою орбиту.`
+            },
+            {
+                id:'ch3', title:'Глава III. Орбита', icon:'◈',
+                x:0.50, y:0.20, locked:false,
+                text:`Первое свидание.\n\nХоть его еще и не было\nНо когда будет, я хочу\nЧтобы оно прошло замечательно\n\nВедь с каждым днем я все сильней\nВлюбляюсь в тебя, ты ведь просто:\nЛучший лучик солнца, который мог быть\nВ моей тусклой жизни.`
+            },
+            {
+                id:'ch4', title:'Глава IV. Созвездия', icon:'✧',
+                x:0.25, y:0.65, locked:false,
+                text:`Эти главы буду позже, пока не вижу смысла\nЧто либо придумывать, поживем, я напомню о них`
+            },
+            {
+                id:'ch5', title:'Глава V. Затмение', icon:'◉',
+                x:0.80, y:0.70, locked:false,
+                text:`Ты просто лучшая и знай это, досмотри до конца`
+            },
+            {
+                id:'ch6', title:'Глава VI. Свет', icon:'★',
+                x:0.45, y:0.75, locked:false,
+                text:`Ты: милая, спокойная, верная, заботливая\nкрасивая, мудрая, безценная, а теперь последняя глава)`
+            },
+            {
+                id:'ch7', title:'Глава VII. Бесконечность', icon:'∞',
+                x:0.60, y:0.50, locked:true,
+                text:`Моя Полина.\n\nЕсли ты читаешь это —\nзначит, ты прошла весь наш путь.\nОт первого случайного взгляда\nдо этого самого момента.\n\nЗначит, ты:\nЛюбимая\nРодная\nНежная\nКрасивая\nВолшебная\nИскренняя\nТёплая\nСветлая\nУдивительная\nВдохновляющая\nПрекрасная\nЕдинственная\nЖеланная\nЧудесная\nЛасковая\nЗаботливая\nИскрящаяся\nНастоящая\nОсобенная\nБесценная\nТрепетная\nЛучезарная\nСказочная\nМелодичная\nВоздушная\nАнгельская\nМанящая\nЧарующая\nПленительная\nОбворожительная\nУютная\nСогревающая\nДобрая\nЧуткая\nПонимающая\nВерная\nГлубокая\nМудрая\nУмная\nТалантливая\nТворческая\nМечтательная\nРомантичная\nСтрастная\nЗагадочная\nМагнетическая\nПритягательная\nСоблазнительная\nГрациозная\nИзящная\nХрупкая\nСильная\nСмелая\nРешительная\nЦелеустремлённая\nЖизнерадостная\nУлыбчивая\nСмешливая\nОзорная\nИгривая\nЗадорная\nЭнергичная\nЛёгкая\nЕстественная\nУтончённая\nЭлегантная\nСтильная\nЭффектная\nОслепительная\nБезупречная\nСовершенная\nБожественная\nМоя\nСладкая\n\nЯ люблю тебя.\nНе за что-то конкретное.\nА за всё сразу.\nЗа твой смех и твои слёзы.\nЗа твою силу и твою хрупкость.\nЗа каждое мгновение, что ты была рядом.\n\nЧувства могут затихать.\nЭто правда, которую я не отрицаю.\nНо знай:\nпод золой всегда есть угли.\nИ если ты позволишь —\nя готов раздувать этот огонь\nснова и снова.\nКаждый день.\nВсю жизнь.\n\nПотому что ты для меня — всё.\nТы — моя галактика.\nМоя бесконечность.\nМой дом.\n\nНавсегда твой,\nСанек\n\n❤️`
+            }
+        ];
+
+        const FLOATING_MEMORIES = [
+            "Первый поцелуй под дождём","Твой смех в тот вечер",
+            "Кофе в 3 часа ночи","Наша песня по радио",
+            "Та самая фотография","Закат на крыше",
+            "Ты спишь на моём плече","Разговоры до рассвета",
+            "Твои глаза в свете фонарей","Танец на пустой кухне",
+            "Кино под одеялом","Пицца в 2 часа ночи",
+            "Наш первый Новый год","Ты пела в душе",
+            "Снегопад в апреле","Мы строили планы",
+            "Твой голос в трубке","Я люблю тебя",
+            "Каждую секунду","С первой встречи",
+            "Ты — чудо","Моё сердце — твоё",
+            "Навсегда","Бесконечность","Ты и я"
+        ];
+
+        // ╔══════════════════════════════════════════╗
+        // ║  ОСНОВНОЙ КОД (ГАЛАКТИКА)               ║
+        // ╚══════════════════════════════════════════╝
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const overlay = document.getElementById('overlay');
+        const chapterTitle = document.getElementById('chapter-title');
+        const chapterText = document.getElementById('chapter-text');
+        const cursorEl = document.getElementById('cursor');
+        const chaptersReadSpan = document.getElementById('chapters-read');
+        const finaleMsg = document.getElementById('finale-message');
+
+        let W, H, mx=0, my=0, smx=0, smy=0;
+        let gTime=0, beatPhase=0, beatIntensity=0;
+        let readChapters=new Set();
+        let activeChapter=null;
+        let typewriterText='', typewriterPos=0;
+        let finaleTriggered=false, finalePhase=0;
+
+        let stars=[], heartParticles=[], nebulaBlobs=[];
+        let bgNebula=[], tinyStars=[], floatingTexts=[];
+        let sparkles=[], comets=[], shootingStars=[];
+        let finaleParticles=[], auroraParticles=[];
+
+        function resize(){
+            W=window.innerWidth; H=window.innerHeight;
+            canvas.width=W; canvas.height=H;
+            initUniverse();
+        }
+
+        function hexToRgb(h){
+            const r=/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(h);
+            return r?{r:parseInt(r[1],16),g:parseInt(r[2],16),b:parseInt(r[3],16)}:{r:0,g:0,b:0};
+        }
+
+        function blend(c1,c2,f){
+            const a=hexToRgb(c1),b=hexToRgb(c2);
+            const r=Math.round(a.r+(b.r-a.r)*f);
+            const g=Math.round(a.g+(b.g-a.g)*f);
+            const bv=Math.round(a.b+(b.b-a.b)*f);
+            return `rgb(${r},${g},${bv})`;
+        }
+
+        class Star3D{
+            constructor(){this.reset();}
+            reset(){
+                this.z=Math.random()*11.85+0.15;
+                this.x=(Math.random()*7-3.5)*this.z;
+                this.y=(Math.random()*5-2.5)*this.z;
+                this.baseBr=Math.random()*0.8+0.2;
+                this.twSp=Math.random()*0.07+0.01;
+                this.twOff=Math.random()*Math.PI*2;
+                const cl=['#ffffff','#c4e0ff','#ffe9c4','#ffc4e0','#e0c4ff','#c4ffff'];
+                this.color=cl[Math.floor(Math.random()*cl.length)];
+                this.sm=Math.random()*2.5+0.5;
+            }
+            update(dt){
+                this.z-=0.005*dt;
+                if(this.z<0.15){this.reset();this.z=Math.random()*4+8;}
+                this.br=this.baseBr*(0.4+0.6*Math.abs(Math.sin(gTime*this.twSp+this.twOff)));
+            }
+            getScreen(){
+                if(this.z<=0.1)return null;
+                const sx=W/2+(this.x/this.z)*W*0.55;
+                const sy=H/2+(this.y/this.z)*H*0.55;
+                if(sx<-150||sx>W+150||sy<-150||sy>H+150)return null;
+                const size=(1.8/Math.max(this.z,0.1))*this.sm;
+                return{x:sx,y:sy,size,br:this.br,color:this.color};
+            }
+        }
+
+        class HeartParticle{
+            constructor(){
+                const t=Math.random()*Math.PI*2;
+                const hx=16*Math.sin(t)**3;
+                const hy=-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t));
+                const sp=Math.random()*0.3+0.85;
+                const sc=Math.min(W,H)*0.018;
+                this.bx=hx*sc*sp; this.by=hy*sc*sp;
+                this.x=this.bx; this.y=this.by;
+                this.size=Math.random()*3.5+1;
+                this.color=['#ff2255','#ff4473','#ff6b8a','#ff8fa6','#ff3366'][Math.floor(Math.random()*5)];
+                this.ph=Math.random()*Math.PI*2;
+                this.or=Math.random()*2.2+0.3;
+                this.os=Math.random()*0.8+0.2;
+                this.oa=Math.random()*Math.PI*2;
+                this.gs=this.size*(Math.random()*2.5+2);
+            }
+            update(cx,cy,beat){
+                const sf=1+beat*0.06;
+                this.oa+=this.os*0.01;
+                const odx=Math.cos(this.oa+this.ph)*this.or;
+                const ody=Math.sin(this.oa+this.ph)*this.or;
+                this.x=cx+this.bx*sf+odx;
+                this.y=cy+this.by*sf+ody;
+            }
+        }
+
+        class FloatText{
+            constructor(t){
+                this.text=t; this.x=Math.random()*(W-120)+60; this.y=H+30;
+                this.vy=Math.random()*-0.3-0.2; this.alpha=1;
+                this.fs=Math.random()*0.0025+0.0015;
+                this.fontSize=Math.floor(Math.random()*10)+12;
+            }
+            update(dt){this.y+=this.vy*dt;this.alpha-=this.fs*dt;}
+            get alive(){return this.alpha>0;}
+        }
+
+        class Sparkle{
+            constructor(x,y){
+                this.x=x+(Math.random()-0.5)*40; this.y=y+(Math.random()-0.5)*40;
+                const a=Math.random()*Math.PI*2,s=Math.random()*1.2+0.3;
+                this.vx=Math.cos(a)*s; this.vy=Math.sin(a)*s;
+                this.life=Math.random()*2+0.5; this.maxLife=this.life;
+                this.size=Math.random()*2.5+1;
+                this.color=['#ffd700','#ff69b4','#ffffff','#ffa500','#00ffff'][Math.floor(Math.random()*5)];
+            }
+            update(dt){this.x+=this.vx*dt*0.3;this.y+=this.vy*dt*0.3;this.life-=0.01*dt;}
+            get alive(){return this.life>0;}
+        }
+
+        class FinaleParticle{
+            constructor(x,y,sp=false){
+                this.x=x;this.y=y;
+                if(sp){
+                    const t=Math.random()*Math.PI*2;
+                    this.vx=16*Math.sin(t)**3*0.3;
+                    this.vy=-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))*0.3;
+                }else{
+                    const a=Math.random()*Math.PI*2,s=Math.random()*6+1;
+                    this.vx=Math.cos(a)*s;this.vy=Math.sin(a)*s;
+                }
+                this.life=Math.random()*3.5+1.5;this.maxLife=this.life;
+                this.color=['#ffd700','#ff69b4','#ff6347','#ffa500','#ffffff','#00ffff','#ff3366'][Math.floor(Math.random()*7)];
+                this.size=Math.random()*3.5+1.5;
+            }
+            update(dt){
+                this.x+=this.vx;this.y+=this.vy;
+                this.vy+=0.015*dt;this.vx*=0.995;this.vy*=0.995;
+                this.life-=0.01*dt;
+            }
+            get alive(){return this.life>0;}
+        }
+
+        class Comet{
+            constructor(){
+                const side=Math.floor(Math.random()*4);
+                if(side===0){this.x=-50;this.y=Math.random()*H;this.vx=Math.random()*2.5+1.5;this.vy=Math.random()*2-1;}
+                else if(side===1){this.x=W+50;this.y=Math.random()*H;this.vx=Math.random()*-2.5-1.5;this.vy=Math.random()*2-1;}
+                else if(side===2){this.x=Math.random()*W;this.y=-50;this.vx=Math.random()*2-1;this.vy=Math.random()*2.5+1.5;}
+                else{this.x=Math.random()*W;this.y=H+50;this.vx=Math.random()*2-1;this.vy=Math.random()*-2.5-1.5;}
+                this.life=Math.random()*5+3;this.maxLife=this.life;
+                this.size=Math.random()*2+1.5;this.trail=[];
+                this.trailLen=Math.floor(Math.random()*12)+8;
+            }
+            update(dt){
+                this.x+=this.vx*dt*0.5;this.y+=this.vy*dt*0.5;
+                this.trail.push({x:this.x,y:this.y});
+                if(this.trail.length>this.trailLen)this.trail.shift();
+                this.life-=0.01*dt;
+            }
+            get alive(){return this.life>0;}
+        }
+
+        class ShootingStar{
+            constructor(){
+                this.x=Math.random()*W;this.y=Math.random()*H*0.6;
+                const a=Math.random()*0.5+0.3,s=Math.random()*8+6;
+                this.vx=Math.cos(a)*s;this.vy=Math.sin(a)*s;
+                this.life=Math.random()*1.7+0.8;this.maxLife=this.life;
+                this.len=Math.floor(Math.random()*50)+30;
+                this.size=Math.random()*1.5+1.5;this.br=1;
+            }
+            update(dt){this.x+=this.vx*dt*0.3;this.y+=this.vy*dt*0.3;this.life-=0.01*dt;this.br=this.life/this.maxLife;}
+            get alive(){return this.life>0;}
+        }
+
+        function initUniverse(){
+            stars=Array.from({length:400},()=>new Star3D());
+            heartParticles=Array.from({length:400},()=>new HeartParticle());
+            nebulaBlobs=Array.from({length:25},()=>({
+                x:Math.random()*W,y:Math.random()*H,
+                bx:Math.random()*W,by:Math.random()*H,
+                size:Math.random()*240+60,
+                color:['#1a0533','#0d1a33','#1a0a1a','#0a1a1a','#0a0218'][Math.floor(Math.random()*5)],
+                px:Math.random()*Math.PI*2,py:Math.random()*Math.PI*2,
+                sx:Math.random()*0.4+0.1,sy:Math.random()*0.4+0.1,
+                amp:Math.random()*80+20,alpha:Math.random()*0.22+0.08,
+                layers:Math.floor(Math.random()*4)+3
+            }));
+            bgNebula=Array.from({length:40},()=>({
+                x:Math.random()*W,y:Math.random()*H,size:Math.random()*350+100,
+                color:['#1a0533','#0a0218','#0d1a33','#0a1a1a'][Math.floor(Math.random()*4)],
+                alpha:Math.random()*0.08+0.02,phase:Math.random()*Math.PI*2
+            }));
+            tinyStars=Array.from({length:300},()=>({
+                x:Math.random()*W,y:Math.random()*H,size:Math.random()*0.8+0.2,
+                br:Math.random()*0.45+0.15,ts:Math.random()*0.027+0.008,to:Math.random()*Math.PI*2
+            }));
+            auroraParticles=Array.from({length:50},()=>({
+                x:Math.random()*W,y:Math.random()*150,bx:Math.random()*W,by:Math.random()*150,
+                size:Math.random()*6+2,
+                color:['#00ff88','#4488ff','#8844ff','#00ddff'][Math.floor(Math.random()*4)],
+                phase:Math.random()*Math.PI*2,speed:Math.random()*1.2+0.3,
+                amp:Math.random()*100+20,alpha:Math.random()*0.2+0.05,vamp:Math.random()*50+10
+            }));
+            floatingTexts=[];sparkles=[];comets=[];shootingStars=[];finaleParticles=[];
+        }
+
+        function draw(){
+            ctx.fillStyle='#010112';ctx.fillRect(0,0,W,H);
+
+            // Глубокая туманность
+            for(const bn of bgNebula){
+                const x=bn.x+Math.sin(gTime*0.0002+bn.phase)*50;
+                const y=bn.y+Math.cos(gTime*0.0003+bn.phase)*40;
+                for(let l=5;l>0;l--){
+                    const r=bn.size/l,a=bn.alpha*40/l;
+                    if(a>0){ctx.fillStyle=bn.color;ctx.globalAlpha=Math.min(a/40,0.08);ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+                }
+            }
+            ctx.globalAlpha=1;
+
+            // Туманности
+            for(const blob of nebulaBlobs){
+                blob.x=blob.bx+Math.sin(gTime*0.0003*blob.sx+blob.px)*blob.amp;
+                blob.y=blob.by+Math.cos(gTime*0.0004*blob.sy+blob.py)*blob.amp*0.7;
+                for(let l=blob.layers;l>0;l--){
+                    const r=blob.size/l;
+                    ctx.fillStyle=blob.color;ctx.globalAlpha=blob.alpha/l;
+                    ctx.beginPath();ctx.arc(blob.x,blob.y,r,0,Math.PI*2);ctx.fill();
+                }
+            }
+            ctx.globalAlpha=1;
+
+            // Северное сияние
+            for(const ap of auroraParticles){
+                ap.x=ap.bx+Math.sin(gTime*0.001*ap.speed+ap.phase)*ap.amp;
+                ap.y=ap.by+Math.cos(gTime*0.0015*ap.speed+ap.phase)*ap.vamp;
+                ctx.fillStyle=ap.color;ctx.globalAlpha=ap.alpha;
+                ctx.beginPath();ctx.ellipse(ap.x,ap.y,ap.size,ap.size/2,0,0,Math.PI*2);ctx.fill();
+            }
+            ctx.globalAlpha=1;
+
+            // Фоновые звёзды
+            for(const ts of tinyStars){
+                ts.br=0.15+0.45*Math.abs(Math.sin(gTime*ts.ts+ts.to));
+                const a=ts.br;
+                ctx.fillStyle=`rgb(${Math.floor(a*200)},${Math.floor(a*200)},${Math.min(255,Math.floor(a*240))})`;
+                ctx.beginPath();ctx.arc(ts.x,ts.y,ts.size,0,Math.PI*2);ctx.fill();
+            }
+
+            // Линии созвездий
+            for(let i=0;i<CHAPTERS.length;i++){
+                for(let j=i+1;j<CHAPTERS.length;j++){
+                    const d=Math.hypot(CHAPTERS[j].x-CHAPTERS[i].x,CHAPTERS[j].y-CHAPTERS[i].y);
+                    if(d<0.35){
+                        const x1=CHAPTERS[i].x*W,y1=CHAPTERS[i].y*H,x2=CHAPTERS[j].x*W,y2=CHAPTERS[j].y*H;
+                        ctx.strokeStyle='#4a3a6a';ctx.lineWidth=0.5;ctx.globalAlpha=0.4;
+                        ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+                    }
+                }
+            }
+            ctx.globalAlpha=1;
+
+            // 3D звёзды
+            const sd=[];
+            for(const s of stars){s.update(16);const p=s.getScreen();if(p)sd.push(p);}
+            sd.sort((a,b)=>b.br-a.br);
+            for(const s of sd){
+                const r=Math.max(0.3,s.size*s.br);
+                if(s.br>0.6){ctx.fillStyle=s.color;ctx.globalAlpha=0.3;ctx.beginPath();ctx.arc(s.x,s.y,r*3,0,Math.PI*2);ctx.fill();}
+                ctx.fillStyle=s.color;ctx.globalAlpha=1;ctx.beginPath();ctx.arc(s.x,s.y,r,0,Math.PI*2);ctx.fill();
+            }
+            ctx.globalAlpha=1;
+
+            // Кометы и падающие звёзды
+            for(const c of comets){
+                for(let i=0;i<c.trail.length;i++){
+                    const t=c.trail[i],alpha=i/c.trail.length;
+                    ctx.fillStyle=`rgba(196,224,255,${alpha*0.4})`;
+                    ctx.beginPath();ctx.arc(t.x,t.y,c.size*alpha*0.8,0,Math.PI*2);ctx.fill();
+                }
+                ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(c.x,c.y,c.size,0,Math.PI*2);ctx.fill();
+            }
+            for(const ss of shootingStars){
+                const ex=ss.x-ss.vx*ss.len*0.1,ey=ss.y-ss.vy*ss.len*0.1;
+                ctx.strokeStyle=`rgba(255,255,255,${ss.br})`;ctx.lineWidth=ss.size;
+                ctx.beginPath();ctx.moveTo(ss.x,ss.y);ctx.lineTo(ex,ey);ctx.stroke();
+            }
+
+            // Парящие воспоминания
+            for(const ft of floatingTexts){
+                ctx.fillStyle=`rgba(255,${Math.floor(ft.alpha*180)},${Math.floor(ft.alpha*100)},${ft.alpha})`;
+                ctx.font=`${ft.fontSize}px 'Segoe UI', sans-serif`;
+                ctx.fillText(ft.text,ft.x,ft.y);
+            }
+
+            // Сердце
+            const hcx=W/2,hcy=H/2;
+            const glowR=Math.min(W,H)*0.22+beatIntensity*30;
+            for(let i=5;i>0;i--){
+                const r=glowR/i;
+                ctx.fillStyle=`rgba(255,143,166,${0.1/i})`;ctx.beginPath();ctx.arc(hcx,hcy,r,0,Math.PI*2);ctx.fill();
+            }
+            for(const p of heartParticles){
+                p.update(hcx,hcy,beatIntensity);
+                ctx.fillStyle=p.color;ctx.globalAlpha=0.25;
+                ctx.beginPath();ctx.arc(p.x,p.y,p.gs*(1+beatIntensity*0.3),0,Math.PI*2);ctx.fill();
+                ctx.fillStyle=p.color;ctx.globalAlpha=1;
+                ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();
+            }
+            ctx.globalAlpha=1;
+
+            // Созвездия-главы
+            for(const ch of CHAPTERS){
+                const cx=ch.x*W,cy=ch.y*H;
+                let locked=ch.locked;
+                if(locked&&readChapters.size>=6){locked=false;ch.locked=false;}
+                const isRead=readChapters.has(ch.id);
+                let color,glow;
+                if(locked){color='#4a3a5a';glow=false;}
+                else if(isRead){color='#ffd700';glow=true;}
+                else{color='#8a7baa';glow=true;}
+                const pulse=glow&&!isRead?1+0.2*Math.sin(gTime*0.004+cx*0.01):1;
+                const r=18*pulse;
+                if(!locked){
+                    ctx.fillStyle=color;ctx.globalAlpha=0.2;
+                    ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();
+                }
+                ctx.fillStyle=color;ctx.globalAlpha=1;
+                ctx.font=`${locked?16:20}px 'Segoe UI Symbol'`;ctx.textAlign='center';
+                ctx.fillText(ch.icon,cx,cy+6);
+                ctx.font='8px Segoe UI';ctx.fillStyle=locked?'#4a3a5a':color;
+                ctx.fillText(ch.title,cx,cy+28);
+                if(isRead){ctx.fillStyle='#ffd700';ctx.font='10px Segoe UI Symbol';ctx.fillText('✓',cx+15,cy-12);}
+            }
+            ctx.globalAlpha=1;
+
+            // Светлячки
+            for(const sp of sparkles){
+                const a=sp.life/sp.maxLife,r=sp.size*a;
+                if(r>0.3){
+                    ctx.fillStyle=sp.color;ctx.globalAlpha=0.2;
+                    ctx.beginPath();ctx.arc(sp.x,sp.y,r*3,0,Math.PI*2);ctx.fill();
+                    ctx.fillStyle=sp.color;ctx.globalAlpha=1;
+                    ctx.beginPath();ctx.arc(sp.x,sp.y,r,0,Math.PI*2);ctx.fill();
+                }
+            }
+            ctx.globalAlpha=1;
+
+            // Фейерверк
+            for(const fp of finaleParticles){
+                const a=fp.life/fp.maxLife,r=fp.size*a;
+                if(r>0.3){
+                    ctx.fillStyle=fp.color;ctx.globalAlpha=0.2;
+                    ctx.beginPath();ctx.arc(fp.x,fp.y,r*3,0,Math.PI*2);ctx.fill();
+                    ctx.fillStyle=fp.color;ctx.globalAlpha=1;
+                    ctx.beginPath();ctx.arc(fp.x,fp.y,r,0,Math.PI*2);ctx.fill();
+                }
+            }
+            ctx.globalAlpha=1;
+        }
+
+        function update(dt){
+            gTime+=dt;
+            smx+=(mx-smx)*0.08;smy+=(my-smy)*0.08;
+            beatPhase+=dt*0.0025;
+            beatIntensity=Math.abs(Math.sin(beatPhase))*(0.7+0.3*Math.abs(Math.sin(beatPhase*2.3)));
+
+            if(Math.random()<0.003*dt)comets.push(new Comet());
+            if(Math.random()<0.002*dt)shootingStars.push(new ShootingStar());
+            if(Math.random()<0.35*dt)sparkles.push(new Sparkle(smx,smy));
+            if(Math.random()<0.018*dt){
+                const t=FLOATING_MEMORIES[Math.floor(Math.random()*FLOATING_MEMORIES.length)];
+                floatingTexts.push(new FloatText(t));
+            }
+
+            for(let i=comets.length-1;i>=0;i--){comets[i].update(dt);if(!comets[i].alive)comets.splice(i,1);}
+            for(let i=shootingStars.length-1;i>=0;i--){shootingStars[i].update(dt);if(!shootingStars[i].alive)shootingStars.splice(i,1);}
+            for(let i=sparkles.length-1;i>=0;i--){sparkles[i].update(dt);if(!sparkles[i].alive)sparkles.splice(i,1);}
+            for(let i=floatingTexts.length-1;i>=0;i--){floatingTexts[i].update(dt);if(!floatingTexts[i].alive)floatingTexts.splice(i,1);}
+
+            if(activeChapter&&typewriterPos<activeChapter.text.length){
+                const cpt=Math.max(1,Math.floor(dt*30));
+                typewriterText+=activeChapter.text.substring(typewriterPos,typewriterPos+cpt);
+                typewriterPos+=cpt;
+                chapterText.textContent=typewriterText;
+                cursorEl.style.display=typewriterPos<activeChapter.text.length?'inline':'none';
+            }
+
+            if(readChapters.size>=7&&!finaleTriggered){
+                finaleTriggered=true;
+                for(let i=0;i<400;i++)finaleParticles.push(new FinaleParticle(W/2+(Math.random()-0.5)*400,H/2+(Math.random()-0.5)*200));
+                finaleMsg.classList.add('active');
+            }
+            if(finaleTriggered){
+                finalePhase+=dt*0.001;
+                if(Math.random()<0.15*dt)for(let i=0;i<3;i++)finaleParticles.push(new FinaleParticle(W/2+(Math.random()-0.5)*500,H/2+(Math.random()-0.5)*300,Math.random()<0.3));
+                if(finalePhase>2&&Math.random()<0.05*dt)for(let i=0;i<5;i++)finaleParticles.push(new FinaleParticle(W/2,H/2,true));
+            }
+            for(let i=finaleParticles.length-1;i>=0;i--){finaleParticles[i].update(dt);if(!finaleParticles[i].alive)finaleParticles.splice(i,1);}
+        }
+
+        function openChapter(ch){
+            activeChapter=ch;typewriterText='';typewriterPos=0;
+            chapterTitle.textContent=ch.title;
+            chapterText.textContent='';
+            cursorEl.style.display='inline';
+            overlay.classList.add('active');
+            readChapters.add(ch.id);
+            chaptersReadSpan.textContent=readChapters.size;
+            if(readChapters.size>=7)chaptersReadSpan.textContent='7';
+        }
+
+        function closeChapter(){
+            activeChapter=null;typewriterText='';typewriterPos=0;
+            overlay.classList.remove('active');
+        }
+
+        canvas.addEventListener('click',(e)=>{
+            if(activeChapter){closeChapter();return;}
+            for(const ch of CHAPTERS){
+                const cx=ch.x*W,cy=ch.y*H;
+                if(Math.hypot(e.clientX-cx,e.clientY-cy)<40){
+                    let locked=ch.locked;
+                    if(locked&&readChapters.size>=6){locked=false;ch.locked=false;}
+                    if(!locked)openChapter(ch);
+                    break;
+                }
+            }
+        });
+
+        canvas.addEventListener('mousemove',(e)=>{mx=e.clientX;my=e.clientY;});
+        canvas.addEventListener('touchmove',(e)=>{e.preventDefault();mx=e.touches[0].clientX;my=e.touches[0].clientY;},{passive:false});
+        canvas.addEventListener('touchstart',(e)=>{
+            e.preventDefault();
+            const tx=e.touches[0].clientX,ty=e.touches[0].clientY;
+            mx=tx;my=ty;
+            if(activeChapter){closeChapter();return;}
+            for(const ch of CHAPTERS){
+                const cx=ch.x*W,cy=ch.y*H;
+                if(Math.hypot(tx-cx,ty-cy)<50){
+                    let locked=ch.locked;
+                    if(locked&&readChapters.size>=6){locked=false;ch.locked=false;}
+                    if(!locked)openChapter(ch);
+                    break;
+                }
+            }
+        },{passive:false});
+
+        window.addEventListener('resize',resize);
+
+        function gameLoop(){
+            update(16);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        resize();
+        gameLoop();
+    </script>
+</body>
+</html>
